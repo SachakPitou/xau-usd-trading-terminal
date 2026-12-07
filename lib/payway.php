@@ -16,8 +16,7 @@ function pw_new_payment(array $u): array {
         'email'=>$u['email'], 'type'=>'purchase', 'return_url'=>$ret, 'continue_success_url'=>$cont, 'currency'=>'USD'];
   // PayWay hash order: req_time merchant_id tran_id amount items shipping ctid pwt firstname lastname email phone type
   //                    payment_option return_url cancel_url continue_success_url return_deeplink currency custom_fields return_params
-  $f['hash'] = pw_hash([$req, $mid, $tran, $amount, $items, '', '', '', $first, '', $u['email'], '', 'purchase', '', $ret, '', $cont, '', 'USD', '', '']);
-  $f['view_type'] = 'hosted_view';   // not part of the signed hash string; asks PayWay for its full hosted checkout page
+  $f['hash'] = pw_hash([$req, $mid, $tran, $amount, $items, '', '', '', $first, '', $u['email'], '', 'purchase', '', $ret, '', $cont, '', 'USD', '', '']);  // not part of the signed hash string; asks PayWay for its full hosted checkout page
   return $f;
 }
 
@@ -61,4 +60,14 @@ function pw_extend(int $uid, string $ref): void {
 function pw_current_end(int $uid): ?string {
   $s = db()->prepare("SELECT current_period_end FROM subscriptions WHERE user_id=? AND status='active' ORDER BY current_period_end DESC LIMIT 1"); $s->execute([$uid]);
   return $s->fetchColumn() ?: null;
+}
+
+/** Server-side purchase request. PayWay answers with JSON that contains the QR code. */
+function pw_purchase(array $fields): ?array {
+  $ch = curl_init(pw_base().'/api/payment-gateway/v1/payments/purchase');
+  curl_setopt_array($ch, [CURLOPT_POST=>1, CURLOPT_POSTFIELDS=>$fields, CURLOPT_RETURNTRANSFER=>1, CURLOPT_TIMEOUT=>20]);
+  $r = curl_exec($ch); $code = curl_getinfo($ch, CURLINFO_HTTP_CODE); curl_close($ch);
+  $j = json_decode((string)$r, true);
+  if (!is_array($j)) { error_log("[payway] purchase non-JSON response (HTTP $code): ".substr((string)$r, 0, 200)); return null; }
+  return $j;
 }

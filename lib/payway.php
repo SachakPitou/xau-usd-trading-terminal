@@ -5,18 +5,21 @@ function pw_hash(array $parts): string { return base64_encode(hash_hmac('sha512'
 function pw_amount(): string { return number_format((float)(cfg('plan_price') ?: 15), 2, '.', ''); }
 
 /** Creates a pending payment and returns the signed form fields for PayWay checkout. */
-function pw_new_payment(array $u): array {
+/** Creates a pending payment and returns signed form fields. $qr=true is the in-page QR mode (server-side request). */
+function pw_new_payment(array $u, bool $qr = false): array {
   $tran = date('ymdHis').str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);   // 18 digits (max 20)
   $amount = pw_amount(); $mid = (string)cfg('payway_merchant_id'); $req = gmdate('YmdHis');
   db()->prepare('INSERT INTO payments(tran_id,user_id,amount,currency) VALUES(?,?,?,?)')->execute([$tran, $u['id'], $amount, 'USD']);
   $items = base64_encode(json_encode([['name'=>'XAU/USD Terminal - '.(int)(cfg('plan_days') ?: 30).' days full access', 'quantity'=>1, 'price'=>(float)$amount]]));
   $first = substr(preg_replace('/[^A-Za-z0-9]/', '', explode('@', $u['email'])[0]) ?: 'Member', 0, 20);
+  $last = $qr ? '' : 'Member'; $type = $qr ? 'purchase' : '';
   $ret = base64_encode(app_url().'/payway_callback.php'); $cont = app_url().'/billing.php?tran='.$tran;
-  $f = ['req_time'=>$req, 'merchant_id'=>$mid, 'tran_id'=>$tran, 'amount'=>$amount, 'items'=>$items, 'firstname'=>$first,
-        'email'=>$u['email'], 'type'=>'purchase', 'return_url'=>$ret, 'continue_success_url'=>$cont, 'currency'=>'USD'];
-  // PayWay hash order: req_time merchant_id tran_id amount items shipping ctid pwt firstname lastname email phone type
-  //                    payment_option return_url cancel_url continue_success_url return_deeplink currency custom_fields return_params
-  $f['hash'] = pw_hash([$req, $mid, $tran, $amount, $items, '', '', '', $first, '', $u['email'], '', 'purchase', '', $ret, '', $cont, '', 'USD', '', '']);  // not part of the signed hash string; asks PayWay for its full hosted checkout page
+  $f = ['req_time'=>$req, 'merchant_id'=>$mid, 'tran_id'=>$tran, 'amount'=>$amount, 'items'=>$items, 'firstname'=>$first, 'lastname'=>$last,
+        'email'=>$u['email'], 'type'=>$type, 'payment_option'=>'', 'return_url'=>$ret, 'continue_success_url'=>$cont, 'currency'=>'USD'];
+  // Hash order: req_time merchant_id tran_id amount items shipping ctid pwt firstname lastname email phone type
+  //             payment_option return_url cancel_url continue_success_url return_deeplink currency custom_fields return_params
+  $f['hash'] = pw_hash([$req, $mid, $tran, $amount, $items, '', '', '', $first, $last, $u['email'], '', $type, '', $ret, '', $cont, '', 'USD', '', '']);
+  if ($qr) { unset($f['payment_option']); if ($last === '') unset($f['lastname']); } else unset($f['type']);
   return $f;
 }
 

@@ -47,7 +47,7 @@ site_header('Billing', ''); ?>
     <p id="qs" class="mu" style="margin-top:14px">Waiting for payment…</p>
     <?php if (cfg('payway_sandbox') && is_admin()): ?>
     <form method="post" style="margin-top:12px"><input type="hidden" name="csrf" value="<?= csrf() ?>"><input type="hidden" name="act" value="simulate"><input type="hidden" name="tran" value="<?= h($qr['tran']) ?>">
-      <button class="btn sim" style="width:100%">🧪 Simulate payment (sandbox, admin only)</button>
+      <button class="btn sim" style="width:100%">🧪 Simulate payment (sandbox, admin only)</button><?php endif; ?>
   </div>
   <script>
   const T=<?= json_encode($qr['tran']) ?>;let n=0;
